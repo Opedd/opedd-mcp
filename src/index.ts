@@ -68,6 +68,15 @@ const ENV_CREDS: Credentials = envCredentials();
 
 // ─── HTTP helpers ─────────────────────────────────────────────────────────────
 
+// Clamp pagination parameters to whole integers in [min, max], falling back
+// to `fallback` when the caller passes undefined, null, boolean, or non-finite junk.
+function clampInt(value: unknown, fallback: number, min: number, max: number): number {
+  if (value === undefined || value === null || typeof value === "boolean") return fallback;
+  if (typeof value === "string" && value.trim() === "") return fallback;
+  const n = Math.trunc(Number(value));
+  return Number.isFinite(n) ? Math.min(Math.max(n, min), max) : fallback;
+}
+
 // 30s cap (2026-07-10 hardening audit): without it a hung api.opedd.com
 // call hangs the agent's tool call indefinitely — an MCP server must fail
 // fast so the agent can recover.
@@ -969,7 +978,7 @@ export async function dispatchTool(
         if (!q) return err("query is required");
         if (q.length > 200) return err("query must be at most 200 characters");
         const params = new URLSearchParams({ action: "search", q });
-        if (typeof limit === "number" && Number.isFinite(limit)) params.set("limit", String(Math.min(Math.max(Math.trunc(limit), 1), 50)));
+        if (typeof limit === "number" && Number.isFinite(limit)) params.set("limit", String(clampInt(limit, 20, 1, 50)));
         if (typeof publisher === "string" && publisher.trim()) params.set("publisher", publisher.trim());
         const envelope = (await opeddFetch(creds, `/api?${params.toString()}`)) as { data?: unknown };
         return ok(envelope.data ?? envelope);
@@ -1000,8 +1009,7 @@ export async function dispatchTool(
         if (article_id) params.set("article_id", article_id);
         // Clamp to a whole number in [1, 50] (the registry refuses junk with 400
         // since 2026-10-11; a bad value used to fall back to its default).
-        const n = Math.trunc(Number(limit));
-        params.set("limit", String(Number.isFinite(n) ? Math.min(Math.max(n, 1), 50) : 10));
+        params.set("limit", String(clampInt(limit, 10, 1, 50)));
 
         const data = await opeddFetch(creds, `/registry?${params.toString()}`);
         return ok(data);
@@ -1167,7 +1175,7 @@ export async function dispatchTool(
         const params = new URLSearchParams();
         if (order_id) params.set("order_id", order_id);
         if (cursor) params.set("cursor", cursor);
-        if (limit !== undefined) params.set("limit", String(Math.min(Math.max(Number(limit) || 20, 1), 100)));
+        if (limit !== undefined) params.set("limit", String(clampInt(limit, 20, 1, 100)));
         const qs = params.toString();
         const data = await opeddFetch(creds, `/buyer-orders${qs ? `?${qs}` : ""}`, {
           headers: { Authorization: `Bearer ${auditCred(creds)}` },
@@ -1186,7 +1194,7 @@ export async function dispatchTool(
         };
         const params = new URLSearchParams({
           format: "json",
-          limit: String(Math.min(Number(limit) || 50, 200)),
+          limit: String(clampInt(limit, 50, 1, 200)),
         });
         if (since) params.set("since", since);
         if (cursor) params.set("cursor", cursor);
@@ -1212,7 +1220,7 @@ export async function dispatchTool(
         };
         const params = new URLSearchParams({
           format: "ndjson",
-          limit: String(Math.min(Number(limit) || 200, 1000)),
+          limit: String(clampInt(limit, 200, 1, 1000)),
         });
         if (since) params.set("since", since);
         if (cursor) params.set("cursor", cursor);
@@ -1239,7 +1247,7 @@ export async function dispatchTool(
           limit?: number;
         };
         const params = new URLSearchParams({
-          limit: String(Math.min(Number(limit) || 50, 200)),
+          limit: String(clampInt(limit, 50, 1, 200)),
         });
         if (from) params.set("from", from);
         if (to) params.set("to", to);
@@ -1310,7 +1318,7 @@ export async function dispatchTool(
           const q = new URLSearchParams({ include_body: "true" });
           if (typeof id === "string" && id) q.set("id", id);
           else {
-            q.set("limit", String(Math.min(Math.max(Number(limit) || 20, 1), 20)));
+            q.set("limit", String(clampInt(limit, 20, 1, 20)));
             if (typeof cursor === "string" && cursor) q.set("cursor", cursor);
           }
           // Backend envelope is { success, data: {...} }; unwrap so the assistant
@@ -1335,8 +1343,8 @@ export async function dispatchTool(
         }
 
         const params = new URLSearchParams({ action: "articles" });
-        params.set("limit", String(Math.min(Number(limit), 100)));
-        params.set("offset", String(Number(offset)));
+        params.set("limit", String(clampInt(limit, 20, 1, 100)));
+        params.set("offset", String(clampInt(offset, 0, 0, Number.MAX_SAFE_INTEGER)));
 
         const data = await opeddFetch(creds, `/api?${params.toString()}`);
         return ok(data);

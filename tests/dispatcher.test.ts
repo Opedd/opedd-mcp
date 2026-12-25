@@ -560,6 +560,15 @@ describe("dispatchTool: list_licence_orders", () => {
     expect(((calls[0][1] as RequestInit).headers as Record<string, string>).Authorization).toBe(`Bearer ${TEST_BUYER_TOKEN}`);
     expect(calls[1][0]).toBe("https://api.opedd.com/buyer-orders?order_id=ord-1");
   });
+
+  it("clamps negative, fractional, and non-numeric limits", async () => {
+    for (const [given, sent] of [[-5, "1"], [0, "1"], [7.9, "7"], ["abc", "20"]] as const) {
+      const f = mockFetchOk({ success: true, data: { orders: [] } });
+      const { dispatchTool } = await loadDispatcher();
+      await dispatchTool("list_licence_orders", { limit: given as unknown as number });
+      expect((f as ReturnType<typeof vi.fn>).mock.calls[0][0]).toBe(`https://api.opedd.com/buyer-orders?limit=${sent}`);
+    }
+  });
 });
 
 // ───────────────────────────── error mapping + unknown tool ─────────────────────────────
