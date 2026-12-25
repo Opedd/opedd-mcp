@@ -145,6 +145,15 @@ describe("dispatchTool: get_audit_events (BUYER_JWT gated)", () => {
     const call = String(f.mock.calls[0][0]);
     expect(call).toContain("limit=200");
   });
+
+  it("clamps negative, fractional, and non-numeric limits", async () => {
+    for (const [given, sent] of [[-5, "1"], [0, "1"], [7.9, "7"], ["abc", "50"]] as const) {
+      const f = mockFetchOk({ success: true, events: [] });
+      const { dispatchTool } = await loadDispatcher();
+      await dispatchTool("get_audit_events", { limit: given as unknown as number });
+      expect(String(f.mock.calls[0][0])).toContain(`limit=${sent}`);
+    }
+  });
 });
 
 describe("dispatchTool: get_compliance_dossier (BUYER_JWT gated)", () => {
@@ -196,6 +205,15 @@ describe("dispatchTool: list_feed (ACCESS_KEY gated)", () => {
     const call = String(f.mock.calls[0][0]);
     expect(call).toContain("limit=200");
   });
+
+  it("clamps negative, fractional, and non-numeric limits", async () => {
+    for (const [given, sent] of [[-5, "1"], [0, "1"], [7.9, "7"], ["abc", "50"]] as const) {
+      const f = mockFetchOk({ success: true, data: {} });
+      const { dispatchTool } = await loadDispatcher();
+      await dispatchTool("list_feed", { limit: given as unknown as number });
+      expect(String(f.mock.calls[0][0])).toContain(`limit=${sent}`);
+    }
+  });
 });
 
 describe("dispatchTool: stream_feed_ndjson (ACCESS_KEY gated)", () => {
@@ -225,6 +243,15 @@ describe("dispatchTool: stream_feed_ndjson (ACCESS_KEY gated)", () => {
     const call = String(f.mock.calls[0][0]);
     expect(call).toContain("limit=1000");
   });
+
+  it("clamps negative, fractional, and non-numeric limits", async () => {
+    for (const [given, sent] of [[-5, "1"], [0, "1"], [7.9, "7"], ["abc", "200"]] as const) {
+      const f = mockFetchNdjson([{ _meta: {} }]);
+      const { dispatchTool } = await loadDispatcher();
+      await dispatchTool("stream_feed_ndjson", { limit: given as unknown as number });
+      expect(String(f.mock.calls[0][0])).toContain(`limit=${sent}`);
+    }
+  });
 });
 
 // ───────────────────────────── API_KEY-gated tool ─────────────────────────────
@@ -249,6 +276,25 @@ describe("dispatchTool: list_publisher_content (PUB_BEARER preferred; API_KEY fa
     await dispatchTool("list_publisher_content", { limit: 999 });
     const call = String(f.mock.calls[0][0]);
     expect(call).toContain("limit=100");
+  });
+
+  it("clamps negative, fractional, and non-numeric limit and offset", async () => {
+    for (const [limit, offset, expLimit, expOffset] of [
+      [-5, -10, "1", "0"],
+      [0, 3.8, "1", "3"],
+      ["abc", "xyz", "20", "0"],
+      [7.9, 12, "7", "12"],
+    ] as const) {
+      const f = mockFetchOk({ success: true, data: {} });
+      const { dispatchTool } = await loadDispatcher();
+      await dispatchTool("list_publisher_content", {
+        limit: limit as unknown as number,
+        offset: offset as unknown as number,
+      });
+      const url = String(f.mock.calls[0][0]);
+      expect(url).toContain(`limit=${expLimit}`);
+      expect(url).toContain(`offset=${expOffset}`);
+    }
   });
 
   // include_body (2026-09-14): routes to the owner read model GET
